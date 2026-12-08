@@ -42,6 +42,11 @@ def _dedup_hash(*parts: Any) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()
 
 
+def _hidden(text) -> bool:
+    """Strojové zprávy (např. data meshcore-ha-link) začínají „#~“ – neukládají se."""
+    return isinstance(text, str) and text.startswith("#~")
+
+
 def _split_sender(text: str) -> tuple[Optional[str], str]:
     """Kanálové zprávy mají tvar „Jméno: text“."""
     name, sep, body = text.partition(": ")
@@ -283,6 +288,8 @@ class Ingest:
     async def _channel_message(self, p: dict) -> None:
         text = p.get("text", "")
         sender, body = _split_sender(text)
+        if _hidden(body):
+            return
         idx = p.get("channel_idx")
         sender_ts = p.get("sender_timestamp")
         row = {
@@ -311,6 +318,8 @@ class Ingest:
     async def _direct_message(self, p: dict) -> None:
         prefix = (p.get("pubkey_prefix") or "").lower()
         text = p.get("text", "")
+        if _hidden(text):
+            return
         sender_ts = p.get("sender_timestamp")
         contact = await self._resolve_contact(prefix)
         now = utcnow()
